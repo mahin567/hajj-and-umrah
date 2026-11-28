@@ -1,0 +1,127 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============ Base ============ */
+@layer base {
+  html { scroll-behavior: smooth; }
+  /* Never let the page scroll sideways on a phone (clip does not break the sticky header) */
+  html { width: 100%; overflow-x: hidden; }
+  html, body { max-width: 100%; }
+  @supports (overflow: clip) { html, body { overflow-x: clip; } }
+  #root { position: relative; width: 100%; max-width: 100%; overflow-x: clip; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  :root { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none' stroke='%231A8CC8' stroke-opacity='.16' stroke-width='1.2'%3E%3Crect x='20' y='20' width='40' height='40'/%3E%3Crect x='20' y='20' width='40' height='40' transform='rotate(45 40 40)'/%3E%3Ccircle cx='40' cy='40' r='6'/%3E%3C/g%3E%3C/svg%3E"); }
+  /* The same light patterned background on every page */
+  body { @apply bg-sky font-sans text-navy-deep antialiased; background-image: var(--pattern); background-size: 80px 80px; }
+  /* One heading style everywhere (Montserrat 600). Utility classes still override it. */
+  h1, h2, h3, h4 { @apply font-display font-semibold tracking-tight text-navy; }
+  /* One keyboard-focus style everywhere */
+  :focus-visible { outline: 2px solid theme("colors.accent.DEFAULT"); outline-offset: 2px; }
+  summary { @apply cursor-pointer list-none marker:content-none; }
+  summary::-webkit-details-marker { display: none; }
+}
+
+/* ============ Design system: one place for every repeated pattern ============ */
+@layer components {
+  /* Layout */
+  .wrap { @apply mx-auto w-full max-w-7xl px-4 md:px-8; }
+  .wrap-md { @apply mx-auto w-full max-w-5xl px-4 md:px-8; }
+  .wrap-sm { @apply mx-auto w-full max-w-3xl px-4 md:px-8; }
+  .section { @apply py-16 md:py-24; }
+  .page-body { @apply py-8 md:py-12; }
+  .grid-cards { @apply grid gap-5 sm:grid-cols-2 lg:grid-cols-3; }
+  /* Skip rendering work for sections far below the fold */
+  .defer { content-visibility: auto; contain-intrinsic-size: auto 640px; }
+
+  /* Text */
+  .eyebrow { @apply text-xs font-medium uppercase tracking-[0.3em] text-mid; }
+  .label { @apply text-xs uppercase tracking-wider text-navy-deep/75; }
+  .muted { @apply text-navy-deep/70; }
+  .faint { @apply text-xs text-navy-deep/75; }
+  .price { @apply font-display text-2xl font-semibold text-navy; }
+  .link { @apply text-navy underline underline-offset-2 hover:text-mid; }
+  .err { @apply text-sm text-red-700; }
+
+  /* Surfaces */
+  .panel { @apply rounded-2xl border border-mid/30 bg-white p-5 md:p-6; }
+  .panel-lift { @apply shadow-sm; }
+  .panel-empty { @apply rounded-2xl border border-dashed border-mid/60 bg-white p-8 text-center text-navy-deep/70; }
+  .note { @apply rounded-xl bg-sky p-4 text-sm text-navy-deep; }
+
+  /* Buttons: one shape, four colours, two sizes */
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-medium transition disabled:pointer-events-none disabled:opacity-60; }
+  .btn-sm { @apply px-5 py-2.5; }
+  .btn-block { @apply flex w-full; }
+  .btn-accent { @apply bg-accent text-navy-deep hover:bg-accent-light; }
+  .btn-navy { @apply bg-navy text-white hover:bg-navy-deep; }
+  .btn-outline { @apply border border-navy text-navy hover:bg-sky; }
+  .btn-ghost-light { @apply border border-white/40 text-white hover:bg-white/10; }
+  .btn-text { @apply inline-flex items-center gap-2 text-sm font-medium text-navy hover:text-mid; }
+
+  /* Small tags */
+  .pill { @apply inline-flex w-fit items-center rounded-full px-3 py-1 text-xs; }
+  .pill-dark { @apply bg-navy text-white; }
+  .pill-soft { @apply bg-sky text-navy; }
+  .pill-bad { @apply bg-red-50 text-red-700; }
+
+  /* Filters and choices (selected state comes from aria attributes, so it is accessible by construction) */
+  .chip { @apply rounded-full border border-mid/40 bg-white px-4 py-1.5 text-sm text-navy transition hover:border-navy; }
+  .chip[aria-pressed="true"], .chip[aria-checked="true"] { @apply border-navy bg-navy text-white; }
+  .choice { @apply rounded-xl border border-mid/30 bg-white px-4 py-3 text-left text-sm transition hover:border-navy; }
+  .choice[aria-checked="true"], .choice.is-on { @apply border-navy bg-sky; }
+  .round-btn { @apply flex h-9 w-9 items-center justify-center rounded-full border border-mid/40 text-navy transition hover:bg-sky; }
+
+  /* Form controls */
+  .field { @apply w-full rounded-xl border border-mid/40 bg-white px-4 py-3 text-sm text-navy-deep placeholder-navy-deep/40 transition focus:border-mid focus:outline-none focus:ring-2 focus:ring-mid/40; }
+  .field[aria-invalid="true"] { @apply border-red-500; }
+  .field-dark { @apply border-white/20 bg-white/10 text-white placeholder-white/50 focus:border-accent focus:ring-accent/40; }
+  .select-sm { @apply rounded-lg border border-mid/40 bg-white px-3 py-1.5 text-sm text-navy; }
+}
+
+/* ============ Touch screens: every tappable thing is at least 44 px (WCAG 2.5.5 / Apple and Google guidance) ============ */
+@media (pointer: coarse), (max-width: 767px) {
+  .btn, .btn-sm, .chip, .select-sm, .choice, .field { min-height: 44px; }
+  .round-btn { height: 44px; width: 44px; }
+  footer a, .tap { display: inline-flex; align-items: center; min-height: 44px; }
+  .tap-pill { min-height: 44px; display: inline-flex; align-items: center; }
+  .btn-text { min-height: 44px; }
+}
+
+/* ============ Hero ============ */
+.hero-fallback { background: linear-gradient(120deg, #0B2F55, #1A5FA0, #1BB0E8, #1A5FA0, #0B2F55); background-size: 300% 300%; animation: heroShift 14s ease-in-out infinite; }
+@keyframes heroShift { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+.slide { opacity: 0; transform: scale(1); transition: opacity 1.5s ease, transform 12s ease-out; will-change: opacity; }
+.slide.on { opacity: 1; transform: scale(1.08); } /* slow zoom while visible */
+@media (prefers-reduced-motion: reduce) {
+  .hero-fallback { animation: none; }
+  .slide { transition: none; transform: none !important; }
+}
+
+.scrollbar-hide { scrollbar-width: none; -ms-overflow-style: none; }
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+
+/* ============ Home page: easier for older visitors (added; nothing above was changed) ============ */
+/* Everything here is scoped to .home-large, so other pages look exactly as before. */
+.home-large { font-size: 1.0625rem; line-height: 1.65; }
+.home-large .text-sm { font-size: 1rem; line-height: 1.6; }
+.home-large .text-xs, .home-large .faint { font-size: 0.9rem; }
+.home-large .muted { color: rgb(11 47 85 / 0.88); }          /* darker grey-blue = easier to read */
+.home-large .faint { color: rgb(11 47 85 / 0.78); }
+.home-large .eyebrow { font-size: 0.8rem; letter-spacing: 0.2em; }
+.home-large .btn { min-height: 52px; font-size: 1rem; }       /* big, easy-to-tap buttons */
+.home-large .btn-text, .home-large .link { font-size: 1rem; }
+.home-large .field { font-size: 1rem; min-height: 52px; }
+.home-large summary { min-height: 48px; font-size: 1.05rem; }
+.home-large :focus-visible { outline-width: 3px; }
+/* Sections stay transparent so the page background shows through on every page. */
+section.bg-sky, #reviews { background: transparent; }
+
+@layer components {
+  .bg-pattern { background-color: #EAF6FD; background-image: var(--pattern); background-size: 80px 80px; }
+  .tile { @apply flex min-h-[132px] flex-col items-start gap-3 rounded-3xl border-2 border-mid/25 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-navy hover:shadow-md; }
+  .tile-ico { @apply flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl; }
+  .bn { font-family: "Hind Siliguri", "Inter", sans-serif; }
+}
+.snap-row { scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+.snap-row > * { scroll-snap-align: start; }

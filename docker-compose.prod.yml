@@ -1,0 +1,93 @@
+# Production-style stack: PostgreSQL + gunicorn (no frontend: host that on Vercel/Netlify).
+#   cp .env.example .env     # fill in every value in the "production" section
+#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml exec backend python manage.py createsuperuser
+# Put a reverse proxy with HTTPS (Caddy, nginx, Cloudflare, your host's load balancer) in front of port 8000.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_DB: otw
+      POSTGRES_USER: otw
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U otw -d otw"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+      db-restore:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://otw:${POSTGRES_PASSWORD}@db:5432/otw
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY in .env}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?set DJANGO_ALLOWED_HOSTS in .env}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?set CORS_ALLOWED_ORIGINS in .env}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
+      ADMIN_URL: ${ADMIN_URL:-admin/}
+      STAFF_NOTIFY_EMAILS: ${STAFF_NOTIFY_EMAILS:-}
+      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-Own The World <no-reply@localhost>}
+      SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT:-1}   # set 0 only while testing over plain http
+      NUM_PROXIES: "1"
+    ports:
+      - "127.0.0.1:8000:8000"   # reverse proxy on the same machine forwards to this
+
+  # --- automatic database backup and recovery ---------------------------------------------------------
+  # db-restore runs once before the website starts. If the database is empty (volume deleted, `down -v`, new server)
+  # it restores the newest backup from the backups folder. db-backup then saves a new backup every few hours.
+  # The backups folder is on your computer/server, OUTSIDE the database volume, so it survives a database reset.
+  # (tr -d removes Windows line endings so the scripts also run when edited on Windows.)
+  db-restore:
+    image: postgres:16-alpine
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &pgenv
+      PGHOST: db
+      PGUSER: otw
+      PGDATABASE: otw
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_DIR: /backups
+    volumes:
+      - ./db-backup:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    command:
+      - sh
+      - -c
+      - tr -d "$$(printf '\r')" < /scripts/restore-if-empty.sh | sh
+
+  db-backup:
+    image: postgres:16-alpine
+    restart: always
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      <<: *pgenv
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-6}
+      BACKUP_KEEP: ${BACKUP_KEEP:-56}
+    volumes:
+      - ./db-backup:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    command:
+      - sh
+      - -c
+      - tr -d "$$(printf '\r')" < /scripts/backup.sh | sh
+
+volumes:
+  pgdata:

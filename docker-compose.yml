@@ -1,0 +1,105 @@
+# Development stack: PostgreSQL + Django + React (Vite), all in Docker.
+#   docker compose up --build
+#   docker compose exec backend python manage.py createsuperuser
+# Then open http://localhost:5173 (site)  http://localhost:8000/admin/ (Django admin)
+# If port 8000 is already taken on your PC, run .\free-port-8000.ps1 first (or set BACKEND_PORT=8001 in .env).
+# Change the password by copying .env.example to .env in this folder BEFORE the first start.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: otw
+      POSTGRES_USER: otw
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-otw_dev_password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data     # your data survives restarts and rebuilds
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U otw -d otw"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    # Not published to your PC by default. To use pgAdmin/DBeaver, uncomment:
+    # ports: ["127.0.0.1:5432:5432"]
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      db-restore:
+        condition: service_completed_successfully
+    environment:
+      DJANGO_DEBUG: "1"
+      DATABASE_URL: postgres://otw:${POSTGRES_PASSWORD:-otw_dev_password}@db:5432/otw
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+    volumes:
+      - ./backend:/app                      # edit code on your PC, Django reloads automatically
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    command: sh -c "python manage.py migrate --noinput && python manage.py import_site_data && python manage.py runserver 0.0.0.0:8000"
+
+  # --- automatic database backup and recovery ---------------------------------------------------------
+  # db-restore runs once before the website starts. If the database is empty (volume deleted, `down -v`, new server)
+  # it restores the newest backup from the backups folder. db-backup then saves a new backup every few hours.
+  # The backups folder is on your computer/server, OUTSIDE the database volume, so it survives a database reset.
+  # (tr -d removes Windows line endings so the scripts also run when edited on Windows.)
+  db-restore:
+    image: postgres:16-alpine
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &pgenv
+      PGHOST: db
+      PGUSER: otw
+      PGDATABASE: otw
+      PGPASSWORD: ${POSTGRES_PASSWORD:-otw_dev_password}
+      BACKUP_DIR: /backups
+    volumes:
+      - ./db-backup:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    command:
+      - sh
+      - -c
+      - tr -d "$$(printf '\r')" < /scripts/restore-if-empty.sh | sh
+
+  db-backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      <<: *pgenv
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-6}
+      BACKUP_KEEP: ${BACKUP_KEEP:-56}
+    volumes:
+      - ./db-backup:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    command:
+      - sh
+      - -c
+      - tr -d "$$(printf '\r')" < /scripts/backup.sh | sh
+
+  frontend:
+    image: node:20-alpine
+    working_dir: /app
+    depends_on:
+      - backend
+    environment:
+      VITE_PROXY_TARGET: http://backend:8000
+      VITE_USE_POLLING: "1"
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules   # keeps Linux packages apart from your Windows ones
+    ports:
+      - "127.0.0.1:5173:5173"
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+
+volumes:
+  pgdata:
+  frontend_node_modules:
